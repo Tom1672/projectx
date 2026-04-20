@@ -5,6 +5,7 @@ param(
     [switch]$CreateGitIgnore,
     [switch]$MakeInitialCommit,
     [string]$InitialCommitMessage = "chore: initial commit",
+    [switch]$PushToOrigin,
     [switch]$Force
 )
 
@@ -87,8 +88,8 @@ $repoPath = Join-Path -Path (Get-Location) -ChildPath ".git"
 $repoExists = Test-Path -Path $repoPath
 
 if (-not $repoExists) {
-    Invoke-Git -Args @("init", "-b", $MainBranch) -AllowFailure
-    if ($LASTEXITCODE -ne 0) {
+    $initExitCode = Invoke-Git -Args @("init", "-b", $MainBranch) -AllowFailure
+    if ($initExitCode -ne 0) {
         Invoke-Git -Args @("init")
         Invoke-Git -Args @("branch", "-M", $MainBranch)
     }
@@ -109,8 +110,10 @@ if ($CreateGitIgnore -and -not (Test-Path -Path $gitIgnorePath)) {
 }
 
 if ($RemoteUrl) {
-    Invoke-Git -Args @("remote", "get-url", "origin") -AllowFailure | Out-Null
-    if ($LASTEXITCODE -eq 0) {
+    & git remote get-url origin *> $null
+    $originExists = ($LASTEXITCODE -eq 0)
+
+    if ($originExists) {
         if ($Force) {
             Invoke-Git -Args @("remote", "set-url", "origin", $RemoteUrl)
             Write-Host "Updated origin remote."
@@ -145,6 +148,22 @@ if ($MakeInitialCommit) {
     } else {
         Write-Host "Nothing to commit."
     }
+}
+
+if ($PushToOrigin) {
+    & git remote get-url origin *> $null
+    $originExistsForPush = ($LASTEXITCODE -eq 0)
+
+    if (-not $originExistsForPush) {
+        throw "No 'origin' remote is configured. Provide -RemoteUrl or add origin before using -PushToOrigin."
+    }
+
+    Invoke-Git -Args @("push", "-u", "origin", $MainBranch)
+    Write-Host "Pushed '$MainBranch' to origin."
+}
+
+if (-not $RemoteUrl -and -not $PushToOrigin) {
+    Write-Host "No remote URL was provided. To connect GitHub, pass -RemoteUrl, then run with -PushToOrigin."
 }
 
 Write-Host "\nDone."
